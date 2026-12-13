@@ -1,11 +1,15 @@
-import type { StateCreator } from 'zustand';
 import type { ColorScheme, RepresentationMode } from '../parsers/types';
+import type { SliceSetter } from './types';
 
-export interface ViewerSlice {
+export interface ViewerState {
   representation: RepresentationMode;
   colorScheme: ColorScheme;
   showHydrogens: boolean;
+  /** A Set is not wrappable by Solid stores, so it is a leaf value: replace it, never mutate it. */
   visibleChains: Set<string>;
+}
+
+export interface ViewerActions {
   setRepresentation: (mode: RepresentationMode) => void;
   setColorScheme: (scheme: ColorScheme) => void;
   setShowHydrogens: (show: boolean) => void;
@@ -13,25 +17,41 @@ export interface ViewerSlice {
   toggleChainVisibility: (chainID: string) => void;
 }
 
-export const createViewerSlice: StateCreator<ViewerSlice> = (set) => ({
+export const initialViewerState = (): ViewerState => ({
   representation: 'ball-and-stick',
   colorScheme: 'element',
   showHydrogens: true,
   visibleChains: new Set<string>(),
-
-  setRepresentation: (representation) => set({ representation }),
-
-  setColorScheme: (colorScheme) => set({ colorScheme }),
-
-  setShowHydrogens: (showHydrogens) => set({ showHydrogens }),
-
-  setVisibleChains: (visibleChains) => set({ visibleChains }),
-
-  toggleChainVisibility: (chainID) =>
-    set((state) => {
-      const next = new Set(state.visibleChains);
-      if (next.has(chainID)) next.delete(chainID);
-      else next.add(chainID);
-      return { visibleChains: next };
-    }),
 });
+
+export function createViewerActions(set: SliceSetter<ViewerState>): ViewerActions {
+  return {
+    setRepresentation: (representation) =>
+      set((s) => {
+        s.representation = representation;
+      }),
+
+    setColorScheme: (colorScheme) =>
+      set((s) => {
+        s.colorScheme = colorScheme;
+      }),
+
+    setShowHydrogens: (showHydrogens) =>
+      set((s) => {
+        s.showHydrogens = showHydrogens;
+      }),
+
+    setVisibleChains: (visibleChains) =>
+      set((s) => {
+        s.visibleChains = visibleChains;
+      }),
+
+    toggleChainVisibility: (chainID) =>
+      set((s) => {
+        const next = new Set(s.visibleChains);
+        if (next.has(chainID)) next.delete(chainID);
+        else next.add(chainID);
+        s.visibleChains = next;
+      }),
+  };
+}
