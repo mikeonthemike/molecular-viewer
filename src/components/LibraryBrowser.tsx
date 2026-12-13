@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { createMemo, For, Show } from 'solid-js';
 import { LIBRARY_ENTRIES, STRUCTURE_CATEGORIES } from '../data/library';
 import { useStructureLoader } from '../hooks/useStructureLoader';
 import type { LibraryEntry } from '../parsers/types';
-import { useStore } from '../store';
+import { useAppStore } from '../store';
 import { filterLibraryEntries, isRcsbAccessionFallback } from '../utils/libraryFilter';
 import { OwnStructurePanel } from './OwnStructurePanel';
 import { SearchBar } from './SearchBar';
@@ -11,78 +11,75 @@ import styles from './LibraryBrowser.module.css';
 
 /** Full-page library view — shown on first load and when browsing for a different structure */
 export function LibraryBrowser() {
-  const activeCategory = useStore((s) => s.activeCategory);
-  const searchQuery = useStore((s) => s.searchQuery);
-  const loading = useStore((s) => s.loading);
-
-  const setActiveCategory = useStore((s) => s.setActiveCategory);
-
+  const [state, actions] = useAppStore();
   const { fetchAndLoad } = useStructureLoader();
 
-  const filtered = useMemo(
-    () => filterLibraryEntries(LIBRARY_ENTRIES, activeCategory, searchQuery),
-    [activeCategory, searchQuery],
+  const filtered = createMemo(() =>
+    filterLibraryEntries(LIBRARY_ENTRIES, state.activeCategory, state.searchQuery),
   );
 
-  const showRcsbFallback = isRcsbAccessionFallback(searchQuery, filtered.length);
+  const showRcsbFallback = createMemo(() =>
+    isRcsbAccessionFallback(state.searchQuery, filtered().length),
+  );
 
   const handleLoad = (entry: LibraryEntry) => {
     void fetchAndLoad(entry.accession, entry);
   };
 
   return (
-    <section className={styles.browser} aria-label="Structure library">
-      <div className={styles.content}>
+    <section class={styles.browser} aria-label="Structure library">
+      <div class={styles.content}>
         <OwnStructurePanel />
 
-        <div className={styles.libraryDivider}>
+        <div class={styles.libraryDivider}>
           <span>or pick from the library</span>
         </div>
 
         <SearchBar
-          showRcsbFallback={showRcsbFallback}
-          fallbackAccession={searchQuery.trim()}
+          showRcsbFallback={showRcsbFallback()}
+          fallbackAccession={state.searchQuery.trim()}
           onFetchAccession={(accession) => void fetchAndLoad(accession)}
         />
 
-        <div className={styles.categories} role="tablist" aria-label="Filter by category">
+        <div class={styles.categories} role="tablist" aria-label="Filter by category">
           <button
             type="button"
             role="tab"
-            aria-selected={activeCategory === 'all'}
-            className={activeCategory === 'all' ? styles.pillActive : styles.pill}
-            onClick={() => setActiveCategory('all')}
+            aria-selected={state.activeCategory === 'all' ? 'true' : 'false'}
+            class={state.activeCategory === 'all' ? styles.pillActive : styles.pill}
+            onClick={() => actions.setActiveCategory('all')}
           >
             All
           </button>
-          {STRUCTURE_CATEGORIES.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeCategory === id}
-              className={activeCategory === id ? styles.pillActive : styles.pill}
-              onClick={() => setActiveCategory(id)}
-            >
-              {label}
-            </button>
-          ))}
+          <For each={STRUCTURE_CATEGORIES}>
+            {(category) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={state.activeCategory === category.id ? 'true' : 'false'}
+                class={state.activeCategory === category.id ? styles.pillActive : styles.pill}
+                onClick={() => actions.setActiveCategory(category.id)}
+              >
+                {category.label}
+              </button>
+            )}
+          </For>
         </div>
 
-        {filtered.length > 0 ? (
-          <div className={styles.grid}>
-            {filtered.map((entry) => (
-              <StructureCard
-                key={entry.id}
-                entry={entry}
-                onLoad={handleLoad}
-                loading={loading}
-              />
-            ))}
+        <Show
+          when={filtered().length > 0}
+          fallback={
+            <Show when={!showRcsbFallback()}>
+              <p class={styles.empty}>No structures match your search.</p>
+            </Show>
+          }
+        >
+          <div class={styles.grid}>
+            <For each={filtered()}>
+              {(entry) => <StructureCard entry={entry} onLoad={handleLoad} loading={state.loading} />}
+            </For>
           </div>
-        ) : (
-          !showRcsbFallback && <p className={styles.empty}>No structures match your search.</p>
-        )}
+        </Show>
       </div>
     </section>
   );

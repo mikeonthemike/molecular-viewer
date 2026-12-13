@@ -1,5 +1,6 @@
-import type { StateCreator } from 'zustand';
+import { markRaw } from 'solid-js';
 import type { SavedViewerState } from '../parsers/types';
+import type { SliceSetter } from './types';
 
 const COMPLETED_TOURS_KEY = 'mv-completed-tours';
 
@@ -23,15 +24,19 @@ function persistCompletedTours(completed: Record<string, number>): void {
   }
 }
 
-export interface TourSlice {
+export interface TourState {
   activeTourId: string | null;
   currentStepIndex: number;
+  /** Snapshot taken when a tour starts; stored raw because it is only ever replaced. */
   savedViewerState: SavedViewerState | null;
   /** Set on exit so ViewerCanvas can restore the pre-tour camera */
   restoredViewerState: SavedViewerState | null;
   completedTours: Record<string, number>;
   embedMode: boolean;
   pendingEmbedTourId: string | null;
+}
+
+export interface TourActions {
   setEmbedMode: (embed: boolean) => void;
   setPendingEmbedTourId: (tourId: string | null) => void;
   startTour: (tourId: string, savedState: SavedViewerState) => void;
@@ -43,7 +48,7 @@ export interface TourSlice {
   markTourCompleted: (tourId: string, stepIndex: number) => void;
 }
 
-export const createTourSlice: StateCreator<TourSlice> = (set, get) => ({
+export const initialTourState = (): TourState => ({
   activeTourId: null,
   currentStepIndex: 0,
   savedViewerState: null,
@@ -51,47 +56,65 @@ export const createTourSlice: StateCreator<TourSlice> = (set, get) => ({
   completedTours: loadCompletedTours(),
   embedMode: false,
   pendingEmbedTourId: null,
-
-  setEmbedMode: (embedMode) => set({ embedMode }),
-
-  setPendingEmbedTourId: (pendingEmbedTourId) => set({ pendingEmbedTourId }),
-
-  startTour: (tourId, savedState) =>
-    set({
-      activeTourId: tourId,
-      currentStepIndex: 0,
-      savedViewerState: savedState,
-    }),
-
-  exitTour: () => {
-    const restored = get().savedViewerState;
-    set({
-      activeTourId: null,
-      currentStepIndex: 0,
-      savedViewerState: null,
-      restoredViewerState: restored,
-    });
-    return restored;
-  },
-
-  clearRestoredViewerState: () => set({ restoredViewerState: null }),
-
-  nextStep: (maxIndex) =>
-    set((state) => ({
-      currentStepIndex: Math.min(state.currentStepIndex + 1, maxIndex),
-    })),
-
-  prevStep: () =>
-    set((state) => ({
-      currentStepIndex: Math.max(state.currentStepIndex - 1, 0),
-    })),
-
-  goToStep: (index) => set({ currentStepIndex: Math.max(0, index) }),
-
-  markTourCompleted: (tourId, stepIndex) =>
-    set((state) => {
-      const completed = { ...state.completedTours, [tourId]: stepIndex };
-      persistCompletedTours(completed);
-      return { completedTours: completed };
-    }),
 });
+
+export function createTourActions(set: SliceSetter<TourState>): TourActions {
+  return {
+    setEmbedMode: (embedMode) =>
+      set((s) => {
+        s.embedMode = embedMode;
+      }),
+
+    setPendingEmbedTourId: (pendingEmbedTourId) =>
+      set((s) => {
+        s.pendingEmbedTourId = pendingEmbedTourId;
+      }),
+
+    startTour: (tourId, savedState) =>
+      set((s) => {
+        s.activeTourId = tourId;
+        s.currentStepIndex = 0;
+        s.savedViewerState = markRaw(savedState);
+      }),
+
+    exitTour: () => {
+      // Read through the draft: it already reflects writes queued earlier in this tick,
+      // whereas the committed store would still show the pre-write value until flush.
+      let restored: SavedViewerState | null = null;
+      set((s) => {
+        restored = s.savedViewerState;
+        s.activeTourId = null;
+        s.currentStepIndex = 0;
+        s.savedViewerState = null;
+        s.restoredViewerState = restored;
+      });
+      return restored;
+    },
+
+    clearRestoredViewerState: () =>
+      set((s) => {
+        s.restoredViewerState = null;
+      }),
+
+    nextStep: (maxIndex) =>
+      set((s) => {
+        s.currentStepIndex = Math.min(s.currentStepIndex + 1, maxIndex);
+      }),
+
+    prevStep: () =>
+      set((s) => {
+        s.currentStepIndex = Math.max(s.currentStepIndex - 1, 0);
+      }),
+
+    goToStep: (index) =>
+      set((s) => {
+        s.currentStepIndex = Math.max(0, index);
+      }),
+
+    markTourCompleted: (tourId, stepIndex) =>
+      set((s) => {
+        s.completedTours[tourId] = stepIndex;
+        persistCompletedTours({ ...s.completedTours });
+      }),
+  };
+}

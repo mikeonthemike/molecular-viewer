@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static-assets-only Worker: no `main` script, so every request is served from ./dist
+  // without invoking Worker code (no per-request CPU billing, no cold starts).
+  "name": "molecular-viewer",
+  "compatibility_date": "2026-12-13",
+  "assets": {
+    "directory": "./dist",
+    // Client-side app: unknown paths (e.g. /?embed=true deep links, future routes) get index.html.
+    "not_found_handling": "single-page-application"
+  },
+  "observability": {
+    "enabled": true
+  }
+}

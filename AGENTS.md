@@ -1,6 +1,6 @@
 # Molecular Viewer — Agent Guide
 
-Browser-based 3D molecular structure viewer: React 19, Three.js r168, Zustand 5, TypeScript (strict), Vite 6, Vitest.
+Browser-based 3D molecular structure viewer: Solid 2.0, Three.js r168, TypeScript (strict), Vite 8, Vitest. Ported from React 19 + Zustand; see `docs/SOLID-2-PORT-NOTES.md`.
 
 Use this document when editing, reviewing, or extending the codebase. Prefer small, focused changes that match existing patterns.
 
@@ -12,7 +12,9 @@ Use this document when editing, reviewing, or extending the codebase. Prefer sma
 | `npm run build` | Typecheck (`tsc --noEmit`) + production bundle |
 | `npm run test` | Vitest unit tests (run before finishing work) |
 | `npm run test:watch` | Vitest in watch mode |
-| `npm run lint` | ESLint (requires `eslint-plugin-react` — see Known issues) |
+| `npm run lint` | ESLint (typescript-eslint + `eslint-plugin-solid` `v2-strict`) |
+| `npm run preview:worker` | Build + `wrangler dev` (Cloudflare Workers static assets) |
+| `npm run deploy:dry-run` | Build + `wrangler deploy --dry-run` |
 | `npm run format` | Prettier on `src/` and `tests/` |
 | `npm run validate-tours` | Tour validation against live RCSB fetches |
 | `npm run inspect-structure -- <ID>` | Tour authoring: chain inventory + suggested metadata |
@@ -30,7 +32,7 @@ Data flows in one direction: **parse → store → worker enrichment → Three.j
 ```
 FileUpload / RCSB fetch
     → parseMoleculeFile() / fetchRCSBStructure()
-    → Zustand setData() (+ structureVersion++)
+    → store setData() (+ structureVersion++)
     → processMoleculeInWorker()  (bonds, secondary structure, spatial index)
     → updateBonds() / updateSecondaryStructure()
     → ViewerCanvas effects → MoleculeViewer
@@ -43,8 +45,8 @@ FileUpload / RCSB fetch
 | **Parsers** | `src/parsers/` | PDB/mmCIF → `MoleculeData`. Shared types in `types.ts`. |
 | **Engine** | `src/engine/` | Bond calculation, secondary-structure analysis, spatial index. Heavy work in `moleculeWorker.ts`. |
 | **Renderers** | `src/renderers/` | Three.js scene (`MoleculeViewer` orchestrates `AtomRenderer`, `BondRenderer`, `RibbonRenderer`, `SurfaceRenderer`). |
-| **Components** | `src/components/` | React UI; bridge store state to `MoleculeViewer` via effects. |
-| **Store** | `src/store/` | Zustand slices: `moleculeSlice`, `viewerSlice`, `selectionSlice`. Composed in `index.ts`. |
+| **Components** | `src/components/` | Solid UI; bridge store state to `MoleculeViewer` via split `createEffect(compute, apply)`. |
+| **Store** | `src/store/` | One Solid `createStore` provided via `AppStoreContext`; slices (`moleculeSlice`, `viewerSlice`, `selectionSlice`, `librarySlice`, `tourSlice`) own their actions. Composed in `index.ts`. Read with `const [state, actions] = useAppStore()`. |
 | **Utils** | `src/utils/` | Constants (VDW radii, bond thresholds, RCSB URL), color schemes, geometry helpers. |
 
 ### Core types (`src/parsers/types.ts`)
@@ -66,19 +68,21 @@ Do not duplicate these shapes elsewhere; extend `types.ts` when adding fields.
 - Prefer explicit types on public APIs; let inference handle locals.
 - Prefix intentionally unused parameters with `_` (ESLint allows this).
 
-### React
+### Solid 2.0
 
-- **StrictMode is enabled** (`src/main.tsx`). Async initialization (e.g. `MoleculeViewer.initRenderer`) must guard against mount/unmount/remount races — see `initGeneration` and `disposed` in `MoleculeViewer.ts`.
-- Functional components only; hooks for lifecycle and store subscriptions.
+- Read the shipped guidance first: `node_modules/solid-js/skills/solid-2.0/SKILL.md`. Solid 2.0 differs from React and from Solid 1.x.
+- Components run once. Read props via `props.x` (don't destructure) and read store state inside JSX, memos, or an effect's compute function.
+- `createEffect(compute, apply)`: track inputs in `compute`, do side effects in `apply`. Use `onSettled` for one-time setup with cleanup.
+- DOM APIs (`render`) come from `@solidjs/web`; `jsxImportSource` is `@solidjs/web`.
+- Reads lag writes until the microtask flush; call `flush()` in tests before asserting.
 - **CSS Modules** for component styles (`ComponentName.module.css`). Global styles live in `src/index.css`.
-- Select store slices narrowly: `useStore((s) => s.representation)` — avoid subscribing to the whole store.
 
-### Zustand
+### Store
 
-- One slice per concern; add new state via a new slice or extend the appropriate existing slice.
+- Draft-first writes: `set(s => { s.x = v })`.
+- `data` (`MoleculeData`), atoms and saved tour states are stored with `markRaw()` so Three.js receives the original objects, not proxies. Always replace them, never mutate them.
 - `structureVersion` increments on every new structure load — `ViewerCanvas` depends on this (not just `data` reference equality) to detect fresh files.
-- Immutable updates: spread nested objects (`data: { ...state.data, bonds }`).
-- `visibleChains` is a `Set<string>` — clone before mutating (`new Set(state.visibleChains)`).
+- `visibleChains` is a `Set<string>`, a leaf in Solid stores — replace it (`new Set(...)`), never mutate it.
 
 ### Three.js / rendering
 
@@ -126,7 +130,7 @@ Tests live in `tests/` (not co-located). Vitest + jsdom; globals enabled.
 - Add tests for new parser fields, algorithms, and store actions.
 - Mock `MoleculeViewer` (and WebGL/Worker) in component tests — do not require a real GPU.
 - Prefer deterministic inputs (inline CIF snippets, small PDB fixtures).
-- Run `npm run test` after changes; all 18 tests should pass.
+- Run `npm run test` after changes; all 43 tests should pass.
 
 ---
 
@@ -186,11 +190,11 @@ Tests live in `tests/` (not co-located). Vitest + jsdom; globals enabled.
 
 ## Pitfalls to avoid
 
-1. **StrictMode double-mount** — Any async init in `MoleculeViewer` must check `disposed` / `initGeneration`.
+1. **Async init races** — `MoleculeViewer` was written to tolerate React StrictMode double-mounts; keep the `disposed` / `initGeneration` guards.
 2. **Reloading on bond updates** — Use `refreshBonds()`, not `load()`, when only bonds change after the worker.
 3. **Stale structure detection** — Bump `structureVersion` in `setData`, not only mutate `data`.
 4. **Duplicate Three.js** — Never mix `three` and `three/webgpu` imports.
-5. **Mutating Zustand state** — Especially `Set` and nested `chains` arrays.
+5. **Mutating store state outside setters** — Especially the `Set` in `visibleChains`; replace it instead.
 6. **Parser side effects** — Keep parsers pure; network fetch stays in `mmCIFParser.fetchRCSBStructure`.
 7. **Scope creep** — This is a client-only viewer; no backend. Check `docs/todo.md` before building roadmap features unprompted.
 
@@ -198,7 +202,7 @@ Tests live in `tests/` (not co-located). Vitest + jsdom; globals enabled.
 
 ## Known issues
 
-- `npm run lint` fails: `eslint.config.js` imports `eslint-plugin-react` but it is not listed in `package.json` devDependencies. Add it before relying on lint in CI.
+- There is no GitHub Actions CI workflow in this repo; run lint, tests and build locally.
 - README mentions WebGPU enhancement; current renderer uses WebGL2 only.
 
 ---

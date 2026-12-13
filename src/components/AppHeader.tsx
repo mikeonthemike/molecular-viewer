@@ -1,84 +1,79 @@
+import { createMemo, For, Show } from 'solid-js';
 import { getLibraryEntry } from '../data/library';
 import { useStructureLoader } from '../hooks/useStructureLoader';
-import { useStore } from '../store';
+import { useAppStore } from '../store';
 import styles from './AppHeader.module.css';
 
 interface AppHeaderProps {
   mode: 'library' | 'viewer';
 }
 
-export function AppHeader({ mode }: AppHeaderProps) {
-  const loadedLibraryId = useStore((s) => s.loadedLibraryId);
-  const recentlyViewed = useStore((s) => s.recentlyViewed);
-  const loading = useStore((s) => s.loading);
-  const data = useStore((s) => s.data);
-
-  const setLibraryExpanded = useStore((s) => s.setLibraryExpanded);
+export function AppHeader(props: AppHeaderProps) {
+  const [state, actions] = useAppStore();
   const { fetchAndLoad } = useStructureLoader();
 
-  const loadedEntry = loadedLibraryId ? getLibraryEntry(loadedLibraryId) : undefined;
-  const hasStructure = data !== null;
+  const loadedEntry = createMemo(() =>
+    state.loadedLibraryId ? getLibraryEntry(state.loadedLibraryId) : undefined,
+  );
 
   return (
-    <header className={styles.header}>
-      <div className={styles.brand}>
-        <h1 className={styles.title}>Molecular Viewer</h1>
-        {mode === 'library' && (
-          <p className={styles.subtitle}>Choose a structure to explore</p>
-        )}
-        {mode === 'viewer' && loadedEntry && (
-          <p className={styles.subtitle}>
-            {loadedEntry.name}
-            <span className={styles.accession}>{loadedEntry.accession}</span>
+    <header class={styles.header}>
+      <div class={styles.brand}>
+        <h1 class={styles.title}>Molecular Viewer</h1>
+        <Show when={props.mode === 'library'}>
+          <p class={styles.subtitle}>Choose a structure to explore</p>
+        </Show>
+        <Show when={props.mode === 'viewer' && loadedEntry()}>
+          {(entry) => (
+            <p class={styles.subtitle}>
+              {entry().name}
+              <span class={styles.accession}>{entry().accession}</span>
+            </p>
+          )}
+        </Show>
+        <Show when={props.mode === 'viewer' && !loadedEntry() && state.loadedLibraryId}>
+          <p class={styles.subtitle}>
+            <span class={styles.accession}>{state.loadedLibraryId}</span>
           </p>
-        )}
-        {mode === 'viewer' && !loadedEntry && loadedLibraryId && (
-          <p className={styles.subtitle}>
-            <span className={styles.accession}>{loadedLibraryId}</span>
-          </p>
-        )}
+        </Show>
       </div>
 
-      <div className={styles.actions}>
-        {mode === 'library' && hasStructure && (
+      <div class={styles.actions}>
+        <Show when={props.mode === 'library' && state.data !== null}>
           <button
             type="button"
-            className={styles.secondaryBtn}
-            onClick={() => setLibraryExpanded(false)}
+            class={styles.secondaryBtn}
+            onClick={() => actions.setLibraryExpanded(false)}
           >
             Back to viewer
           </button>
-        )}
+        </Show>
 
-        {mode === 'viewer' && (
-          <>
-            {recentlyViewed.length > 0 && (
-              <div className={styles.recentRow}>
-                {recentlyViewed.map((id) => {
-                  const entry = getLibraryEntry(id);
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      className={styles.recentBtn}
-                      disabled={loading}
-                      onClick={() => void fetchAndLoad(id, entry)}
-                    >
-                      {entry?.name ?? id}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              onClick={() => setLibraryExpanded(true)}
-            >
-              Browse library
-            </button>
-          </>
-        )}
+        <Show when={props.mode === 'viewer'}>
+          <Show when={state.recentlyViewed.length > 0}>
+            <div class={styles.recentRow}>
+              <For each={state.recentlyViewed}>
+                {(id) => (
+                  <button
+                    type="button"
+                    class={styles.recentBtn}
+                    disabled={state.loading}
+                    onClick={() => void fetchAndLoad(id, getLibraryEntry(id))}
+                  >
+                    {getLibraryEntry(id)?.name ?? id}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+          <button
+            type="button"
+            class={styles.primaryBtn}
+            onClick={() => actions.setLibraryExpanded(true)}
+          >
+            Browse library
+          </button>
+        </Show>
       </div>
     </header>
   );

@@ -1,6 +1,6 @@
 # Molecular Viewer
 
-Browser-based interactive 3D molecular structure viewer built with React 19, Three.js, TypeScript, and Vite.
+Browser-based interactive 3D molecular structure viewer built with Solid 2.0, Three.js, TypeScript, and Vite.
 
 ## Features
 
@@ -32,6 +32,8 @@ Open http://localhost:5173 and try loading `1CRN` from RCSB or drop a `.pdb` / `
 | `npm run validate-tours` | Validate guided tours against live RCSB structures |
 | `npm run inspect-structure -- <ID>` | Print chain inventory and suggested tour metadata for an accession |
 | `npm run lint` | ESLint |
+| `npm run preview:worker` | Build, then serve the output with `wrangler dev` (Cloudflare Workers static assets) |
+| `npm run deploy:dry-run` | Build, then `wrangler deploy --dry-run` (no upload) |
 | `npm run format` | Prettier |
 
 ## Guided tours (authoring)
@@ -56,6 +58,10 @@ See `AGENTS.md` for the full agent workflow.
 
 ## Tech stack
 
-React 19 · Three.js r168 · Zustand 5 · TypeScript 5 · Vite 6 · Vitest
+Solid 2.0 · Three.js r168 · TypeScript 5 · Vite 8 · Vitest · Cloudflare Workers static assets
 
 See `molecular_viewer_tech_spec.html` for the full technical specification.
+
+## Deployment
+
+The production target is a Cloudflare Workers static-assets deployment (`wrangler.jsonc`, `public/_headers`). Setup steps are in [`docs/SOLID-2-PORT-NOTES.md`](docs/SOLID-2-PORT-NOTES.md).
