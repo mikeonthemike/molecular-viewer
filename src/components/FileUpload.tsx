@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { useStructureLoader } from '../hooks/useStructureLoader';
-import { useStore } from '../store';
+import { useAppStore } from '../store';
 import styles from './FileUpload.module.css';
 
 interface FileUploadProps {
@@ -8,53 +8,45 @@ interface FileUploadProps {
   compact?: boolean;
 }
 
-export function FileUpload({ compact = false }: FileUploadProps) {
-  const [accession, setAccession] = useState('');
-  const [dragOver, setDragOver] = useState(false);
-  const [loadedName, setLoadedName] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+export function FileUpload(props: FileUploadProps) {
+  const [accession, setAccession] = createSignal('');
+  const [dragOver, setDragOver] = createSignal(false);
+  const [loadedName, setLoadedName] = createSignal<string | null>(null);
+  let fileInput: HTMLInputElement | undefined;
 
   const { loadFromFile, fetchAndLoad } = useStructureLoader();
+  const [state] = useAppStore();
 
-  const loading = useStore((s) => s.loading);
-  const error = useStore((s) => s.error);
-  const atomCount = useStore((s) => s.data?.atoms.length ?? 0);
-  const structureVersion = useStore((s) => s.structureVersion);
-  const loadedLibraryId = useStore((s) => s.loadedLibraryId);
+  const atomCount = () => state.data?.atoms.length ?? 0;
 
-  useEffect(() => {
-    if (structureVersion > 0 && loadedLibraryId) {
-      setLoadedName(loadedLibraryId);
-    }
-  }, [structureVersion, loadedLibraryId]);
-
-  const handleFile = useCallback(
-    async (file: File) => {
-      setLoadedName(file.name);
-      await loadFromFile(file);
+  createEffect(
+    () => (state.structureVersion > 0 ? state.loadedLibraryId : null),
+    (id) => {
+      if (id) setLoadedName(id);
     },
-    [loadFromFile],
   );
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragOver(false);
-      const file = e.dataTransfer.files[0];
-      if (file) void handleFile(file);
-    },
-    [handleFile],
-  );
+  const handleFile = async (file: File) => {
+    setLoadedName(file.name);
+    await loadFromFile(file);
+  };
 
-  const handleFetch = useCallback(async () => {
-    setLoadedName(accession.toUpperCase());
-    await fetchAndLoad(accession);
-  }, [accession, fetchAndLoad]);
+  const handleDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer?.files[0];
+    if (file) void handleFile(file);
+  };
+
+  const handleFetch = async () => {
+    setLoadedName(accession().toUpperCase());
+    await fetchAndLoad(accession());
+  };
 
   return (
-    <div className={`${styles.wrapper} ${compact ? styles.compact : ''}`}>
+    <div class={[styles.wrapper, { [styles.compact!]: !!props.compact }]}>
       <div
-        className={`${styles.dropzone} ${dragOver ? styles.dragOver : ''}`}
+        class={[styles.dropzone, { [styles.dragOver!]: dragOver() }]}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -63,55 +55,57 @@ export function FileUpload({ compact = false }: FileUploadProps) {
         onDrop={handleDrop}
       >
         <p>Drop a PDB or mmCIF file here</p>
-        <button
-          type="button"
-          className={styles.fileLabel}
-          onClick={() => fileInputRef.current?.click()}
-        >
+        <button type="button" class={styles.fileLabel} onClick={() => fileInput?.click()}>
           Browse files
         </button>
         <input
-          ref={fileInputRef}
+          ref={(el) => (fileInput = el)}
           type="file"
           accept=".pdb,.ent,.cif,.mmcif"
-          className={styles.fileInput}
+          class={styles.fileInput}
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const file = e.currentTarget.files?.[0];
             if (file) void handleFile(file);
-            e.target.value = '';
+            e.currentTarget.value = '';
           }}
         />
       </div>
 
-      <div className={styles.fetchRow}>
+      <div class={styles.fetchRow}>
         <input
           type="text"
           placeholder="RCSB ID (e.g. 1CRN)"
-          value={accession}
-          maxLength={4}
-          onChange={(e) => setAccession(e.target.value.toUpperCase())}
-          className={styles.accessionInput}
+          value={accession()}
+          maxlength={4}
+          onInput={(e) => {
+            const next = e.currentTarget.value.toUpperCase();
+            e.currentTarget.value = next;
+            setAccession(next);
+          }}
+          class={styles.accessionInput}
         />
         <button
           type="button"
           onClick={() => void handleFetch()}
-          disabled={loading || accession.length !== 4}
+          disabled={state.loading || accession().length !== 4}
         >
           Fetch
         </button>
       </div>
 
-      {!compact && loading && <p className={styles.status}>Processing structure…</p>}
-      {!compact && !loading && loadedName && atomCount > 0 && (
-        <p className={styles.status}>
-          Loaded {loadedName} ({atomCount.toLocaleString()} atoms)
+      <Show when={!props.compact && state.loading}>
+        <p class={styles.status}>Processing structure…</p>
+      </Show>
+      <Show when={!props.compact && !state.loading && loadedName() && atomCount() > 0}>
+        <p class={styles.status}>
+          Loaded {loadedName()} ({atomCount().toLocaleString()} atoms)
         </p>
-      )}
-      {!compact && error && (
-        <p className={styles.error} role="alert">
-          {error}
+      </Show>
+      <Show when={!props.compact && state.error}>
+        <p class={styles.error} role="alert">
+          {state.error}
         </p>
-      )}
+      </Show>
     </div>
   );
 }

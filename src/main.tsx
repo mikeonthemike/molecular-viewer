@@ -1,10 +1,13 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { render } from '@solidjs/web';
 import { App } from './App';
+import { AppStoreContext, createAppStore } from './store';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+render(
+  () => (
+    <AppStoreContext value={createAppStore()}>
+      <App />
+    </AppStoreContext>
+  ),
+  document.getElementById('root')!,
 );

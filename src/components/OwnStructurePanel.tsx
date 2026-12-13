@@ -1,82 +1,79 @@
-import { useCallback, useRef, useState } from 'react';
+import { createSignal, Show } from 'solid-js';
 import { useStructureLoader } from '../hooks/useStructureLoader';
-import { useStore } from '../store';
+import { useAppStore } from '../store';
 import styles from './OwnStructurePanel.module.css';
 
 /** Prominent entry point for loading a structure by RCSB ID or file upload */
 export function OwnStructurePanel() {
-  const [accession, setAccession] = useState('');
-  const [dragOver, setDragOver] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [accession, setAccession] = createSignal('');
+  const [dragOver, setDragOver] = createSignal(false);
+  let fileInput: HTMLInputElement | undefined;
 
   const { loadFromFile, fetchAndLoad } = useStructureLoader();
-  const loading = useStore((s) => s.loading);
-  const error = useStore((s) => s.error);
+  const [state] = useAppStore();
 
-  const handleFile = useCallback(
-    async (file: File) => {
-      await loadFromFile(file);
-    },
-    [loadFromFile],
-  );
+  const canFetch = () => accession().length === 4 && !state.loading;
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragOver(false);
-      const file = e.dataTransfer.files[0];
-      if (file) void handleFile(file);
-    },
-    [handleFile],
-  );
+  const handleDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer?.files[0];
+    if (file) void loadFromFile(file);
+  };
 
-  const handleFetch = useCallback(() => {
-    void fetchAndLoad(accession);
-  }, [accession, fetchAndLoad]);
+  const handleFetch = () => {
+    void fetchAndLoad(accession());
+  };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && accession.length === 4 && !loading) {
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && canFetch()) {
       handleFetch();
     }
   };
 
   return (
-    <section className={styles.panel} aria-label="Load your own structure">
-      <h3 className={styles.heading}>Have your own structure?</h3>
-      <p className={styles.hint}>Enter a 4-character RCSB accession code to fetch it directly.</p>
+    <section class={styles.panel} aria-label="Load your own structure">
+      <h3 class={styles.heading}>Have your own structure?</h3>
+      <p class={styles.hint}>Enter a 4-character RCSB accession code to fetch it directly.</p>
 
-      <div className={styles.rcsbRow}>
-        <label className={styles.rcsbLabel} htmlFor="rcsb-accession">
+      <div class={styles.rcsbRow}>
+        <label class={styles.rcsbLabel} for="rcsb-accession">
           RCSB ID
         </label>
         <input
           id="rcsb-accession"
           type="text"
           placeholder="e.g. 1CRN"
-          value={accession}
-          maxLength={4}
-          onChange={(e) => setAccession(e.target.value.toUpperCase())}
+          value={accession()}
+          maxlength={4}
+          onInput={(e) => {
+            // Transforming input: write the result back to the element as well, because an
+            // unchanged signal would not revert the DOM.
+            const next = e.currentTarget.value.toUpperCase();
+            e.currentTarget.value = next;
+            setAccession(next);
+          }}
           onKeyDown={handleKeyDown}
-          className={styles.rcsbInput}
-          autoComplete="off"
-          spellCheck={false}
+          class={styles.rcsbInput}
+          autocomplete="off"
+          spellcheck="false"
         />
         <button
           type="button"
-          className={styles.loadBtn}
+          class={styles.loadBtn}
           onClick={handleFetch}
-          disabled={loading || accession.length !== 4}
+          disabled={!canFetch()}
         >
           Load structure
         </button>
       </div>
 
-      <div className={styles.divider}>
+      <div class={styles.divider}>
         <span>or upload a file</span>
       </div>
 
       <div
-        className={`${styles.dropzone} ${dragOver ? styles.dragOver : ''}`}
+        class={[styles.dropzone, { [styles.dragOver!]: dragOver() }]}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -84,32 +81,30 @@ export function OwnStructurePanel() {
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
-        <p className={styles.dropText}>Drop a PDB or mmCIF file here</p>
-        <button
-          type="button"
-          className={styles.browseBtn}
-          onClick={() => fileInputRef.current?.click()}
-        >
+        <p class={styles.dropText}>Drop a PDB or mmCIF file here</p>
+        <button type="button" class={styles.browseBtn} onClick={() => fileInput?.click()}>
           Browse files
         </button>
         <input
-          ref={fileInputRef}
+          ref={(el) => (fileInput = el)}
           type="file"
           accept=".pdb,.ent,.cif,.mmcif"
-          className={styles.fileInput}
+          class={styles.fileInput}
           onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handleFile(file);
-            e.target.value = '';
+            const file = e.currentTarget.files?.[0];
+            if (file) void loadFromFile(file);
+            e.currentTarget.value = '';
           }}
         />
       </div>
 
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
+      <Show when={state.error}>
+        {(error) => (
+          <p class={styles.error} role="alert">
+            {error()}
+          </p>
+        )}
+      </Show>
     </section>
   );
 }

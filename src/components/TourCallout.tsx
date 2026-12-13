@@ -7,14 +7,14 @@ interface TourCalloutProps {
   totalSteps: number;
 }
 
-export function TourCallout({ step, stepIndex, totalSteps }: TourCalloutProps) {
+export function TourCallout(props: TourCalloutProps) {
   return (
-    <div className={styles.callout} role="status" aria-live="polite">
-      <span className={styles.stepLabel}>
-        Step {stepIndex + 1} of {totalSteps}
+    <div class={styles.callout} role="status" aria-live="polite">
+      <span class={styles.stepLabel}>
+        Step {props.stepIndex + 1} of {props.totalSteps}
       </span>
-      <h3 className={styles.title}>{step.title}</h3>
-      <p className={styles.body}>{step.body}</p>
+      <h3 class={styles.title}>{props.step.title}</h3>
+      <p class={styles.body}>{props.step.body}</p>
     </div>
   );
 }

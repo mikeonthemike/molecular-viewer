@@ -1,4 +1,5 @@
-import { useStore } from '../store';
+import { Show } from 'solid-js';
+import { useAppStore } from '../store';
 import styles from './SearchBar.module.css';
 
 interface SearchBarProps {
@@ -7,35 +8,31 @@ interface SearchBarProps {
   fallbackAccession?: string;
 }
 
-export function SearchBar({
-  onFetchAccession,
-  showRcsbFallback = false,
-  fallbackAccession,
-}: SearchBarProps) {
-  const searchQuery = useStore((s) => s.searchQuery);
-  const setSearchQuery = useStore((s) => s.setSearchQuery);
-  const loading = useStore((s) => s.loading);
+export function SearchBar(props: SearchBarProps) {
+  const [state, actions] = useAppStore();
 
   return (
-    <div className={styles.wrapper}>
+    <div class={styles.wrapper}>
+      {/* The query is committed to the store on every keystroke, so the value binding never
+          overwrites uncommitted text. */}
       <input
         type="search"
         placeholder="Search the library by name or tag…"
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        className={styles.input}
+        value={state.searchQuery}
+        onInput={(e) => actions.setSearchQuery(e.currentTarget.value)}
+        class={styles.input}
         aria-label="Search structures"
       />
-      {showRcsbFallback && fallbackAccession && onFetchAccession && (
+      <Show when={props.showRcsbFallback && props.fallbackAccession && props.onFetchAccession}>
         <button
           type="button"
-          className={styles.fallbackBtn}
-          disabled={loading}
-          onClick={() => onFetchAccession(fallbackAccession)}
+          class={styles.fallbackBtn}
+          disabled={state.loading}
+          onClick={() => props.onFetchAccession?.(props.fallbackAccession ?? '')}
         >
-          Fetch {fallbackAccession.toUpperCase()} from RCSB
+          Fetch {props.fallbackAccession?.toUpperCase()} from RCSB
         </button>
-      )}
+      </Show>
     </div>
   );
 }

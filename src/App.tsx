@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { AppHeader } from './components/AppHeader';
 import { ControlsPanel } from './components/ControlsPanel';
 import { LibraryBrowser } from './components/LibraryBrowser';
@@ -10,58 +10,60 @@ import { ViewerCanvas } from './components/ViewerCanvas';
 import { getTourById } from './data/tours';
 import { useEmbedBoot } from './hooks/useEmbedBoot';
 import type { MoleculeViewer } from './renderers/MoleculeViewer';
-import { useStore } from './store';
+import { useAppStore } from './store';
 import styles from './App.module.css';
 
 export function App() {
-  const viewerRef = useRef<MoleculeViewer | null>(null);
-
-  const data = useStore((s) => s.data);
-  const libraryExpanded = useStore((s) => s.libraryExpanded);
-  const embedMode = useStore((s) => s.embedMode);
-  const activeTourId = useStore((s) => s.activeTourId);
-  const currentStepIndex = useStore((s) => s.currentStepIndex);
+  const [state] = useAppStore();
+  const [viewer, setViewer] = createSignal<MoleculeViewer | null>(null);
 
   useEmbedBoot();
 
-  const showLibrary = !embedMode && (data === null || libraryExpanded);
-  const tour = activeTourId ? getTourById(activeTourId) : undefined;
-  const tourStep = tour?.steps[currentStepIndex];
+  const showLibrary = () => !state.embedMode && (state.data === null || state.libraryExpanded);
+  const tour = createMemo(() => (state.activeTourId ? getTourById(state.activeTourId) : undefined));
+  const tourStep = createMemo(() => tour()?.steps[state.currentStepIndex]);
 
-  const viewerContent = (
-    <div className={styles.viewerArea}>
-      <ViewerCanvas viewerRef={viewerRef} />
-      {tourStep && tour && (
-        <TourCallout
-          step={tourStep}
-          stepIndex={currentStepIndex}
-          totalSteps={tour.steps.length}
-        />
-      )}
-      {activeTourId && <TourPlayer />}
+  // A component, not a shared JSX value: Solid JSX creates real DOM nodes, so each branch
+  // below needs its own instance (React could reuse one element description in two places).
+  const ViewerArea = () => (
+    <div class={styles.viewerArea}>
+      <ViewerCanvas onViewer={(v) => setViewer(() => v)} />
+      <Show when={tourStep()}>
+        {(step) => (
+          <TourCallout
+            step={step()}
+            stepIndex={state.currentStepIndex}
+            totalSteps={tour()?.steps.length ?? 0}
+          />
+        )}
+      </Show>
+      <Show when={state.activeTourId}>
+        <TourPlayer />
+      </Show>
       <MeasureOverlay />
     </div>
   );
 
-  if (embedMode) {
-    return <div className={styles.app}>{viewerContent}</div>;
-  }
-
   return (
-    <div className={styles.app}>
-      <AppHeader mode={showLibrary ? 'library' : 'viewer'} />
+    <Show
+      when={!state.embedMode}
+      fallback={
+        <div class={styles.app}>
+          <ViewerArea />
+        </div>
+      }
+    >
+      <div class={styles.app}>
+        <AppHeader mode={showLibrary() ? 'library' : 'viewer'} />
 
-      {showLibrary ? (
-        <LibraryBrowser />
-      ) : (
-        <>
-          <div className={styles.main}>
-            <ControlsPanel viewerRef={viewerRef} />
-            {viewerContent}
+        <Show when={!showLibrary()} fallback={<LibraryBrowser />}>
+          <div class={styles.main}>
+            <ControlsPanel viewer={viewer()} />
+            <ViewerArea />
           </div>
           <SelectionInfo />
-        </>
-      )}
-    </div>
+        </Show>
+      </div>
+    </Show>
   );
 }

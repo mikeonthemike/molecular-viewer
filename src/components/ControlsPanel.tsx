@@ -1,5 +1,5 @@
-import { useTransition, type RefObject } from 'react';
-import { useStore } from '../store';
+import { createMemo, For, Show } from 'solid-js';
+import { useAppStore } from '../store';
 import type { ColorScheme, RepresentationMode } from '../parsers/types';
 import type { MoleculeViewer } from '../renderers/MoleculeViewer';
 import { isPolymerChain } from '../utils/polymerChains';
@@ -7,7 +7,7 @@ import { TourSelector } from './TourSelector';
 import styles from './ControlsPanel.module.css';
 
 interface ControlsPanelProps {
-  viewerRef: RefObject<MoleculeViewer | null>;
+  viewer: MoleculeViewer | null;
 }
 
 const REPRESENTATIONS: { mode: RepresentationMode; label: string }[] = [
@@ -25,26 +25,18 @@ const COLOR_SCHEMES: { scheme: ColorScheme; label: string }[] = [
   { scheme: 'secondaryStructure', label: 'Secondary Structure' },
 ];
 
-export function ControlsPanel({ viewerRef }: ControlsPanelProps) {
-  const [isPending, startTransition] = useTransition();
+export function ControlsPanel(props: ControlsPanelProps) {
+  const [state, actions] = useAppStore();
 
-  const representation = useStore((s) => s.representation);
-  const colorScheme = useStore((s) => s.colorScheme);
-  const showHydrogens = useStore((s) => s.showHydrogens);
-  const visibleChains = useStore((s) => s.visibleChains);
-  const data = useStore((s) => s.data);
-
-  const setRepresentation = useStore((s) => s.setRepresentation);
-  const setColorScheme = useStore((s) => s.setColorScheme);
-  const setShowHydrogens = useStore((s) => s.setShowHydrogens);
-  const toggleChainVisibility = useStore((s) => s.toggleChainVisibility);
-
-  const handleRepresentation = (mode: RepresentationMode) => {
-    startTransition(() => setRepresentation(mode));
-  };
+  const polymerChains = createMemo(() => {
+    const data = state.data;
+    return data ? data.chains.filter((chain) => isPolymerChain(chain, data.atoms)) : [];
+  });
 
   const handleScreenshot = () => {
-    const canvas = document.querySelector('[data-testid="viewer-canvas"] canvas') as HTMLCanvasElement | null;
+    const canvas = document.querySelector(
+      '[data-testid="viewer-canvas"] canvas',
+    ) as HTMLCanvasElement | null;
     if (!canvas) return;
     const url = canvas.toDataURL('image/png');
     const link = document.createElement('a');
@@ -54,79 +46,78 @@ export function ControlsPanel({ viewerRef }: ControlsPanelProps) {
   };
 
   return (
-    <aside className={`${styles.panel} ${isPending ? styles.pending : ''}`}>
-      <h2 className={styles.heading}>Display</h2>
+    <aside class={styles.panel}>
+      <h2 class={styles.heading}>Display</h2>
 
-      <div className={styles.section}>
-        <span className={styles.label}>Representation</span>
-        <div className={styles.buttonGroup}>
-          {REPRESENTATIONS.map(({ mode, label }) => (
-            <button
-              key={mode}
-              type="button"
-              className={representation === mode ? styles.active : ''}
-              onClick={() => handleRepresentation(mode)}
-            >
-              {label}
-            </button>
-          ))}
+      <div class={styles.section}>
+        <span class={styles.label}>Representation</span>
+        <div class={styles.buttonGroup}>
+          <For each={REPRESENTATIONS}>
+            {(option) => (
+              <button
+                type="button"
+                class={{ [styles.active!]: state.representation === option.mode }}
+                onClick={() => actions.setRepresentation(option.mode)}
+              >
+                {option.label}
+              </button>
+            )}
+          </For>
         </div>
       </div>
 
-      <div className={styles.section}>
-        <label className={styles.label} htmlFor="color-scheme">
+      <div class={styles.section}>
+        <label class={styles.label} for="color-scheme">
           Colour scheme
         </label>
         <select
           id="color-scheme"
-          value={colorScheme}
-          onChange={(e) => setColorScheme(e.target.value as ColorScheme)}
-          className={styles.select}
+          value={state.colorScheme}
+          onChange={(e) => actions.setColorScheme(e.currentTarget.value as ColorScheme)}
+          class={styles.select}
         >
-          {COLOR_SCHEMES.map(({ scheme, label }) => (
-            <option key={scheme} value={scheme}>
-              {label}
-            </option>
-          ))}
+          <For each={COLOR_SCHEMES}>
+            {(option) => <option value={option.scheme}>{option.label}</option>}
+          </For>
         </select>
       </div>
 
-      <div className={styles.section}>
-        <label className={styles.checkbox}>
+      <div class={styles.section}>
+        <label class={styles.checkbox}>
           <input
             type="checkbox"
-            checked={showHydrogens}
-            onChange={(e) => setShowHydrogens(e.target.checked)}
+            checked={state.showHydrogens}
+            onChange={(e) => actions.setShowHydrogens(e.currentTarget.checked)}
           />
           Show hydrogens
         </label>
       </div>
 
-      {data && data.chains.length > 0 && (
-        <div className={styles.section}>
-          <span className={styles.label}>Chains</span>
-          <div className={styles.chainList}>
-            {data.chains
-              .filter((chain) => isPolymerChain(chain, data.atoms))
-              .map((chain) => (
-              <label key={chain.id} className={styles.checkbox}>
-                <input
-                  type="checkbox"
-                  checked={visibleChains.has(chain.id)}
-                  onChange={() => toggleChainVisibility(chain.id)}
-                />
-                Chain {chain.id}
-              </label>
-            ))}
+      <Show when={state.data && state.data.chains.length > 0}>
+        <div class={styles.section}>
+          <span class={styles.label}>Chains</span>
+          <div class={styles.chainList}>
+            <For each={polymerChains()}>
+              {(chain) => (
+                <label class={styles.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={state.visibleChains.has(chain.id)}
+                    onChange={() => actions.toggleChainVisibility(chain.id)}
+                  />
+                  Chain {chain.id}
+                </label>
+              )}
+            </For>
           </div>
         </div>
-      )}
+      </Show>
 
-      <button type="button" className={styles.screenshotBtn} onClick={handleScreenshot}>
+      <button type="button" class={styles.screenshotBtn} onClick={handleScreenshot}>
         Screenshot
       </button>
 
-      <TourSelector viewerRef={viewerRef} />
+      <TourSelector viewer={props.viewer} />
     </aside>
   );
 }

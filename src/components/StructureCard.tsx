@@ -1,3 +1,4 @@
+import { For, Show } from 'solid-js';
 import { STRUCTURE_CATEGORIES } from '../data/library';
 import { structureHasTour } from '../data/tours';
 import type { LibraryEntry } from '../parsers/types';
@@ -13,34 +14,30 @@ function categoryLabel(category: LibraryEntry['category']): string {
   return STRUCTURE_CATEGORIES.find((c) => c.id === category)?.label ?? category;
 }
 
-export function StructureCard({ entry, onLoad, loading }: StructureCardProps) {
+export function StructureCard(props: StructureCardProps) {
   return (
-    <article className={styles.card}>
-      <div className={styles.header}>
-        <h3 className={styles.name}>{entry.name}</h3>
-        <span className={styles.accession}>{entry.accession}</span>
+    <article class={styles.card}>
+      <div class={styles.header}>
+        <h3 class={styles.name}>{props.entry.name}</h3>
+        <span class={styles.accession}>{props.entry.accession}</span>
       </div>
-      <p className={styles.organism}>{entry.organism}</p>
-      <div className={styles.meta}>
-        <span className={styles.badge}>{categoryLabel(entry.category)}</span>
-        {structureHasTour(entry.id) && (
-          <span className={styles.tourBadge}>Guided tour</span>
-        )}
-        <span className={styles.atomCount}>{entry.atomCount.toLocaleString()} atoms</span>
+      <p class={styles.organism}>{props.entry.organism}</p>
+      <div class={styles.meta}>
+        <span class={styles.badge}>{categoryLabel(props.entry.category)}</span>
+        <Show when={structureHasTour(props.entry.id)}>
+          <span class={styles.tourBadge}>Guided tour</span>
+        </Show>
+        <span class={styles.atomCount}>{props.entry.atomCount.toLocaleString()} atoms</span>
       </div>
-      <p className={styles.description}>{entry.description}</p>
-      <div className={styles.tags}>
-        {entry.tags.map((tag) => (
-          <span key={tag} className={styles.tag}>
-            {tag}
-          </span>
-        ))}
+      <p class={styles.description}>{props.entry.description}</p>
+      <div class={styles.tags}>
+        <For each={props.entry.tags}>{(tag) => <span class={styles.tag}>{tag}</span>}</For>
       </div>
       <button
         type="button"
-        className={styles.loadBtn}
-        disabled={loading}
-        onClick={() => onLoad(entry)}
+        class={styles.loadBtn}
+        disabled={props.loading}
+        onClick={() => props.onLoad(props.entry)}
       >
         Load
       </button>

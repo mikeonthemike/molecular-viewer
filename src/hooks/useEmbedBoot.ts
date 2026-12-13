@@ -1,76 +1,71 @@
-import { useEffect, useRef } from 'react';
+import { createEffect, createMemo, onSettled } from 'solid-js';
 import { getLibraryEntry } from '../data/library';
 import { getTourById } from '../data/tours';
 import { useStructureLoader } from './useStructureLoader';
-import { useStore } from '../store';
+import { useAppStore } from '../store';
 import { parseEmbedParams } from '../utils/embedUrl';
 
 /** Boot embed mode from URL params: load structure and auto-start tour */
-export function useEmbedBoot() {
-  const booted = useRef(false);
+export function useEmbedBoot(): void {
+  const [state, actions] = useAppStore();
   const { fetchAndLoad } = useStructureLoader();
 
-  const data = useStore((s) => s.data);
-  const loading = useStore((s) => s.loading);
-  const pendingEmbedTourId = useStore((s) => s.pendingEmbedTourId);
-  const representation = useStore((s) => s.representation);
-  const colorScheme = useStore((s) => s.colorScheme);
-
-  const setEmbedMode = useStore((s) => s.setEmbedMode);
-  const setPendingEmbedTourId = useStore((s) => s.setPendingEmbedTourId);
-  const setLibraryExpanded = useStore((s) => s.setLibraryExpanded);
-  const startTour = useStore((s) => s.startTour);
-
-  useEffect(() => {
-    if (booted.current) return;
-    booted.current = true;
-
+  // Runs once after the first settle (replaces the React `booted` ref + mount effect).
+  onSettled(() => {
     const params = parseEmbedParams();
     if (!params.embed) return;
 
-    setEmbedMode(true);
-    setLibraryExpanded(false);
+    actions.setEmbedMode(true);
+    actions.setLibraryExpanded(false);
 
     const tour = params.tourId ? getTourById(params.tourId) : undefined;
     const structureId = params.structureId ?? tour?.structureId;
 
     if (tour) {
-      setPendingEmbedTourId(tour.id);
+      actions.setPendingEmbedTourId(tour.id);
     }
 
     if (structureId) {
       const entry = getLibraryEntry(structureId);
       void fetchAndLoad(structureId, entry);
     }
-  }, [fetchAndLoad, setEmbedMode, setLibraryExpanded, setPendingEmbedTourId]);
+  });
 
-  useEffect(() => {
-    if (!pendingEmbedTourId || loading || !data) return;
+  // The tour id becomes "ready" once its structure has finished loading. A memo keeps the
+  // effect from re-firing on unrelated store writes.
+  const readyTourId = createMemo(() =>
+    state.pendingEmbedTourId && !state.loading && state.data ? state.pendingEmbedTourId : null,
+  );
 
-    const tour = getTourById(pendingEmbedTourId);
-    if (!tour) {
-      setPendingEmbedTourId(null);
-      return;
-    }
+  createEffect(
+    () => {
+      const tourId = readyTourId();
+      if (!tourId) return null;
+      // Read everything the apply phase needs here, in the tracked compute.
+      return {
+        tourId,
+        data: state.data!,
+        representation: state.representation,
+        colorScheme: state.colorScheme,
+      };
+    },
+    (ready) => {
+      if (!ready) return;
+      const tour = getTourById(ready.tourId);
+      if (!tour) {
+        actions.setPendingEmbedTourId(null);
+        return;
+      }
 
-    const polymerIds = data.chains
-      .filter((c) => c.residues.length > 1)
-      .map((c) => c.id);
-    startTour(pendingEmbedTourId, {
-      representation,
-      colorScheme,
-      cameraPosition: [0, 0, 0],
-      cameraTarget: [0, 0, 0],
-      visibleChains: polymerIds.length > 0 ? polymerIds : ['A', 'B'],
-    });
-    setPendingEmbedTourId(null);
-  }, [
-    pendingEmbedTourId,
-    loading,
-    data,
-    representation,
-    colorScheme,
-    startTour,
-    setPendingEmbedTourId,
-  ]);
+      const polymerIds = ready.data.chains.filter((c) => c.residues.length > 1).map((c) => c.id);
+      actions.startTour(ready.tourId, {
+        representation: ready.representation,
+        colorScheme: ready.colorScheme,
+        cameraPosition: [0, 0, 0],
+        cameraTarget: [0, 0, 0],
+        visibleChains: polymerIds.length > 0 ? polymerIds : ['A', 'B'],
+      });
+      actions.setPendingEmbedTourId(null);
+    },
+  );
 }
